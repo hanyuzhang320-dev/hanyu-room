@@ -13,12 +13,40 @@ aside{position:fixed;top:4%;right:3%;width:34%;padding:clamp(18px,2.1vw,38px);ba
 #choices button:disabled{opacity:.55;cursor:default}
 #speech{pointer-events:none;transform:translate(-50%,-100%);padding:11px 17px;background:#292620;color:#fffaf0}
 #speech:after{content:"";position:absolute;left:50%;top:100%;border:6px solid transparent;border-top-color:#292620}
+#trial{margin:0 0 12px;border-top:1px solid #dfd7ca}
+#trial summary{cursor:pointer;font-weight:600;color:#9b3719;padding:11px 0}
+#trial summary span{float:right;font:italic 16px Georgia}
+#trial[open]:not([hidden])~#gallery{display:none}
+aside:has(#trial:not([hidden])) #photo{height:clamp(110px,calc(92dvh - 309px),57vh)}
+#trial section{display:grid;grid-template-columns:1fr 42px;gap:8px}
+#trial label{display:flex;align-items:center;gap:12px}
+#trial select,#trial input{border:1px solid #dfd7ca;background:#faf6ec;color:inherit;border-radius:10px;height:38px;cursor:pointer;font:inherit}
+#trial select{flex:1;padding:0 8px}
+#trial input{width:42px;padding:4px}
+#trial div{display:flex;gap:5px;margin-top:14px;flex-wrap:wrap}
+#trial button{background:#eee8dd;padding:9px 11px}
+#trial [data-save]{background:#b6411d;color:white}
+#trial output{display:block;margin:8px 0;color:#81533b;font-size:13px}
+@media(max-width:739px){aside:has(#trial:not([hidden])) #photo{height:max(100px,calc(48dvh - 268px))}}
+#enterGarage{background:#332d26;color:#fffaf2;margin-bottom:10px;width:100%;font-weight:600}
+#enterGarage:hover,#enterGarage:focus-visible{background:#b6411d}
+#originalBike{background:#efe7db;color:#85351a;width:100%;margin:0 0 10px;padding:9px}
+#gallery.model-photo #photo{background:white;height:auto;aspect-ratio:1.72;object-fit:cover}
+#gallery.model-photo #photo.neo{object-fit:contain}
+#gallery.model-photo div{display:none}
+#big.studio{width:min(98vw,860px);height:auto;aspect-ratio:1.72;object-fit:cover;background:white}
+#big.neo{background:white;border-radius:12px}
+#big.studio~#bigPrev,#big.studio~#bigNext,#big.neo~#bigPrev,#big.neo~#bigNext{display:none}
+#gallery.model-photo #enlarge{border-radius:12px;overflow:hidden}
+#enterGarage:disabled{opacity:.5}
 </style>
 <canvas aria-label="张涵宇的三维房间，拖动旋转"></canvas>
 <button class="pin" aria-label="翻开 MacBook Pro">+</button><button class="pin" aria-label="看看我的拉花">+</button><button class="pin" aria-label="我最爱的歌手">+</button><button class="pin" aria-label="绕车看看">+</button>
 <button class="pin" aria-label="打开相机">+</button><button class="pin" aria-label="打开桌上相册">+</button><header><div><b>Oi<i>!</i></b><strong>张涵宇的房间<small>HANYU ZHANG</small></strong></div><nav><button>关于我</button><button>咖啡</button><button>音乐</button><button>摩托</button><button>摄影</button><button>相册</button></nav></header>
 <footer><span>拖动旋转 · 点 ＋ 探索</span><div class="tools"><button id="minus" aria-label="缩小">−</button><button id="reset" aria-label="回到初始视角">⟲</button><button id="plus" aria-label="放大">＋</button></div></footer>
-<aside hidden><button id="close" aria-label="回到房间">×</button><h2></h2><p id="sub"></p><article id="about">我是个 ENFP。平时喜欢拍照、骑摩托、打网球，也在自学咖啡拉花。<h3>我的工作</h3>我负责 CAMON 和 NOTE 系列的手机视频基础画质和防抖。拍摄时画面亮不亮、色彩准不准、对焦和走动时的画面稳不稳，都是我关心的事。<a href="https://transsioner.feishu.cn/docx/SqMadKOnxoTXlix7mGAcRVf3n7b" target="_blank" rel="noopener noreferrer">基础画质与 3A · 飞书 ↗</a><a href="https://transsioner.feishu.cn/docx/OA7hdPGkboY57IxOBQlcQ48rnHg" target="_blank" rel="noopener noreferrer">防抖与器件震颤 · 飞书 ↗</a></article><section id="gallery"><button id="enlarge" aria-label="放大照片"><img draggable="false" id="photo" alt=""></button><div><button id="prev" aria-label="上一张">←</button><span id="count"></span><button id="next" aria-label="下一张">→</button></div></section></aside>
+<aside hidden><button id="close" aria-label="回到房间">×</button><h2></h2><p id="sub"></p><button hidden id="enterGarage">进入车库　Custom Garage　↗</button><button hidden id="originalBike">换回原来的金吉拉</button><details hidden id="trial"><summary>零件试装<span>350 Neo</span></summary>
+<section></section><div><button data-save>保存方案</button><button data-load>读取方案</button><button data-stock>恢复原车</button></div>
+<output aria-live="polite"></output></details><article id="about">我是个 ENFP。平时喜欢拍照、骑摩托、打网球，也在自学咖啡拉花。<h3>我的工作</h3>我负责 CAMON 和 NOTE 系列的手机视频基础画质和防抖。拍摄时画面亮不亮、色彩准不准、对焦和走动时的画面稳不稳，都是我关心的事。<a href="https://transsioner.feishu.cn/docx/SqMadKOnxoTXlix7mGAcRVf3n7b" target="_blank" rel="noopener noreferrer">基础画质与 3A · 飞书 ↗</a><a href="https://transsioner.feishu.cn/docx/OA7hdPGkboY57IxOBQlcQ48rnHg" target="_blank" rel="noopener noreferrer">防抖与器件震颤 · 飞书 ↗</a></article><section id="gallery"><button id="enlarge" aria-label="放大照片"><img draggable="false" id="photo" alt=""></button><div><button id="prev" aria-label="上一张">←</button><span id="count"></span><button id="next" aria-label="下一张">→</button></div></section></aside>
 <dialog aria-label="照片大图"><img id="big" alt=""><button id="dismiss" aria-label="退出大图">×</button><button id="bigPrev" aria-label="前一张">←</button><button id="bigNext" aria-label="后一张">→</button></dialog><div id="speech" role="status" hidden></div>
 <div id="choices" role="group" aria-label="互动" hidden>
 <button data-action="rev">轰油门</button><button data-action="view">绕车看看</button><button data-action="replace">赔他一辆新车</button><button data-action="smoke">给烟</button><button data-action="drink">给酒</button><button data-action="cash">给钱</button>
