@@ -13,6 +13,9 @@ class ExhaustEngine extends AudioWorkletProcessor {
     this.since = 0
     this.starter = starter
     this.starting = preview === 'start' || preview === 'ride'
+    this.idlePos = this.starting ? 0 : starter.recording?.idleStart
+    this.roadMix = 0
+    this.release = 0
     this.rpm = this.starting ? 0 : this.idle
     this.fires = this.starting ? 0 : 4
     this.gas = 0
@@ -57,6 +60,98 @@ class ExhaustEngine extends AudioWorkletProcessor {
       (1 + (Math.random() - .5) * (.113 - .091 * load))
   }
 
+  readPCM(seconds) {
+    const x = seconds * this.starter.recording.rate
+    const j = Math.floor(x)
+    // The final crossfade can reach the last PCM frame between sample clocks.
+    if (j === this.bank.length - 1) return this.bank[j]
+    return this.bank[j] + (this.bank[j + 1] - this.bank[j]) * (x - j)
+  }
+
+  loopPCM(pos, start, end, overlap) {
+    const a = this.readPCM(pos)
+    const offset = pos - (end - overlap)
+    if (offset <= 0) return a
+    const angle = offset / overlap * Math.PI / 2
+    return a * Math.cos(angle) + this.readPCM(start + offset) * Math.sin(angle)
+  }
+
+  // Follow the tach so a quick twist still passes through the stationary rev.
+  roadSample(rev, dt) {
+    const { roadStart, roadLoop, roadEnd, pullStart, pullLoop, pullEnd, directRide } = this.starter.recording
+    const load = (this.rpm - this.idle) / (6380 - this.idle)
+    const x = Math.min(1, Math.max(0, (load - .35) / .45))
+    this.roadMix = directRide ? Math.min(1, load / .5) : x * x * (3 - 2 * x)
+    if (this.roadMix < .0002) {
+      this.roadMix = 0
+      this.pullPos = undefined
+      this.roadPos = undefined
+      return rev
+    }
+    this.roadPos ??= roadStart
+    const overlap = directRide ? .45 : .13
+    let road = this.loopPCM(this.roadPos, roadLoop, roadEnd, overlap)
+    this.roadPos += dt * (directRide ? .89 + .54 * load : .72 + .38 * load)
+    if (this.roadPos >= roadEnd) this.roadPos -= roadEnd - roadLoop - overlap
+    // Reserve the hard roll-on for deep throttle, even after a long cruise.
+    if (pullStart != null && load > .68) {
+      this.pullPos ??= pullStart
+      const pull = this.loopPCM(this.pullPos, pullLoop, pullEnd, .13)
+      this.pullPos += dt * (.84 + .16 * load)
+      if (this.pullPos >= pullEnd) this.pullPos -= pullEnd - pullLoop - .13
+      const mix = Math.min(1, (load - .68) / .16) * Math.PI / 2
+      road = road * Math.cos(mix) + pull * Math.sin(mix)
+    } else this.pullPos = undefined
+    const angle = this.roadMix * Math.PI / 2
+    return rev * Math.cos(angle) + road * Math.sin(angle)
+  }
+
+  // Keep the recorded ignition and idle running underneath throttle changes.
+  recordedSample(gas, age, dt) {
+    const { idleStart, idleEnd, revStart, holdStart, holdEnd } = this.starter.recording
+    if (age < 0) {
+      this.rpm = 240 * Math.min(1, this.time * 18)
+      gas = 0
+    } else {
+      const target = this.idle + gas * (6380 - this.idle)
+      this.rpm += (target - this.rpm) * dt * (target > this.rpm ? 8 : 5)
+    }
+    const idle = this.loopPCM(this.idlePos, idleStart, idleEnd, .24)
+    this.idlePos += dt
+    if (this.idlePos >= idleEnd) this.idlePos -= idleEnd - idleStart - .24
+
+    // The Fat Boy uses one continuous road take even at light throttle.
+    // Keep the stationary blip exclusively for the neutral preview.
+    if (this.preview === 'ride' && this.starter.recording.directRide) {
+      const sound = this.roadSample(idle, dt)
+      return Math.max(-.89, Math.min(.89, .86 * sound))
+    }
+
+    if (gas > 0 && !this.blend) {
+      this.revPos = revStart
+      this.release = 0
+    }
+    const level = Math.sqrt(gas)
+    this.blend += Math.max(-dt / .32, Math.min(dt / .09, level - this.blend))
+    if (!this.blend) return idle * .86
+    // Keep the loop cursor valid even on rapid release and re-application.
+    let rev = this.loopPCM(this.revPos, holdStart, holdEnd, .075)
+    this.revPos += dt * (.82 + .42 * gas)
+    if (this.revPos >= holdEnd) this.revPos -= holdEnd - holdStart - .075
+    if (gas > 0) this.release = Math.max(0, this.release - dt / .05)
+    else {
+      if (!this.release) this.tailPos = holdEnd
+      this.release = Math.min(1, this.release + dt / .06)
+    }
+    if (this.release) {
+      rev += (this.readPCM(this.tailPos) - rev) * this.release
+      this.tailPos = Math.min(this.tailPos + dt, holdEnd + .8)
+    }
+    if (this.preview === 'ride') rev = this.roadSample(rev, dt)
+    const angle = this.blend * Math.PI / 2
+    return Math.max(-.89, Math.min(.89, .86 * (idle * Math.cos(angle) + rev * Math.sin(angle))))
+  }
+
   process(_, outputs) {
     const out = outputs[0][0]
     const dt = 1 / sampleRate
@@ -65,6 +160,15 @@ class ExhaustEngine extends AudioWorkletProcessor {
       const t = this.time
       const age = this.starting ? t - seconds : 1
       const gas = this.preview === 'rev' ? (this.since > .22 && this.since < 1.55 ? .72 : 0) : this.gas
+      if (this.off || (this.preview !== 'ride' && this.since > 3.6)) {
+        this.fade = Math.max(0, this.fade - dt / (this.off ? .045 : .28))
+      } else if (this.fade < 1) this.fade = Math.min(1, this.fade + dt / .045)
+      if (this.starter.recording) {
+        out[i] = this.recordedSample(gas, age, dt) * this.fade
+        this.time += dt
+        this.since += dt
+        continue
+      }
       let motor = 0
       if (age < 0) {
         // Compression briefly arrests the starter. Its sound and the tach
@@ -101,9 +205,6 @@ class ExhaustEngine extends AudioWorkletProcessor {
         this.phase -= this.rpm * dt / 120
       }
       const load = Math.max(0, Math.min(1, (this.rpm - this.idle) / (6380 - this.idle)))
-      if (this.off || (this.preview !== 'ride' && this.since > 3.6)) {
-        this.fade = Math.max(0, this.fade - dt / (this.off ? .045 : .28))
-      } else if (this.fade < 1) this.fade = Math.min(1, this.fade + dt / .045)
       // Air and mechanical noise rise on compression and throttle transients.
       const white = Math.random() * 2 - 1
       this.hiss += (white - this.hiss) * (9000 * dt)
