@@ -1,13 +1,18 @@
 // Independent audio clock. Schedule uneven firing intervals in crank revolutions,
 // preserving every ringing pulse across throttle changes and dropped video frames.
 class ExhaustEngine extends AudioWorkletProcessor {
-  constructor({ processorOptions: { bank, preview, neo, idleRPM, starter } }) {
+  constructor({ processorOptions: { bank, preview, previewDuration, neo, idleRPM, starter } }) {
     super()
     this.bank = bank
     this.idle = idleRPM
     this.report = 0
     this.blend = 0
     this.preview = preview
+    // A single room gesture plays one uninterrupted take through the release.
+    if (preview === 'rev' && previewDuration && starter.recording?.roomRevStart != null) {
+      this.roomRevStart = starter.recording.roomRevStart
+      this.roomRevDuration = previewDuration
+    }
     this.split = neo ? 0.418 : 0.4375
     this.time = 0
     this.since = 0
@@ -108,6 +113,10 @@ class ExhaustEngine extends AudioWorkletProcessor {
 
   // Keep the recorded ignition and idle running underneath throttle changes.
   recordedSample(gas, age, dt) {
+    if (this.roomRevStart != null) {
+      if (this.time >= this.roomRevDuration) return 0
+      return .86 * this.readPCM(this.roomRevStart + this.time)
+    }
     const { idleStart, idleEnd, revStart, holdStart, holdEnd } = this.starter.recording
     if (age < 0) {
       this.rpm = 240 * Math.min(1, this.time * 18)
